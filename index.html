@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de Tanque con Agua</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --ink: #24303f;
+    --muted: #64748b;
+    --line: #dde3ec;
+    --accent: #4a6fa5;
+    --hi: #7fcf9f;
+    --mid: #f6d46a;
+    --lo: #ee8f87;
+    --state: var(--accent);
+    --state-ink: var(--accent);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px 48px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+
+  .layout { display: grid; grid-template-columns: minmax(300px, 410px) 1fr; gap: 16px; align-items: stretch; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px;
+    box-shadow: 0 1px 3px rgba(30, 50, 80, .05);
+  }
+  .card h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  .result h2 { margin-bottom: 0; }
+  .control { margin-bottom: 14px; }
+  .control:last-child { margin-bottom: 0; }
+  .control-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; gap: 8px; }
+  .control-head label { font-weight: 600; }
+  .value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: var(--accent);
+    background: #eaf0f8;
+    border-radius: 8px;
+    padding: 2px 10px;
+    min-width: 56px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .hint { font-size: .82rem; color: var(--muted); margin: 2px 0 0; }
+
+  .col > .card { padding: 16px 18px; }
+  .result { text-align: center; border-top: 8px solid var(--state); transition: border-color .2s; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+  .pct {
+    font-size: 3.2rem;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--state-ink);
+    font-variant-numeric: tabular-nums;
+    transition: color .2s;
+    overflow-wrap: anywhere;
+  }
+  .pct small { font-size: 1.4rem; font-weight: 700; }
+  .badge {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 4px 14px;
+    border-radius: 999px;
+    color: var(--state-ink);
+    background: var(--state);
+    font-weight: 700;
+    font-size: .9rem;
+    transition: background .2s;
+  }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { background: #f3f6fb; border-radius: 10px; padding: 8px 10px; }
+  .stat .k { font-size: .78rem; color: var(--muted); }
+  .stat .v { font-weight: 700; font-variant-numeric: tabular-nums; font-size: .95rem; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; font-size: .82rem; color: var(--muted); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  .formula {
+    font-family: "Cambria Math", Consolas, "Courier New", monospace;
+    background: #eef2f8;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 1rem;
+    text-align: center;
+    overflow-x: auto;
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; }
+  .actions button, .actions select {
+    font: inherit;
+    font-size: .88rem;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 6px 10px;
+    cursor: pointer;
+  }
+  .actions button:hover, .actions select:hover { background: #f5f8fc; }
+  .actions button:focus-visible, .actions select:focus-visible { outline: 3px solid #9db8dd; outline-offset: 2px; }
+  .actions label { font-size: .85rem; color: var(--muted); }
+
+  canvas { width: 100%; display: block; }
+  .tank-card { display: flex; flex-direction: column; }
+  .tank-wrap { position: relative; flex: 1; min-height: 600px; }
+  #tank { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #hist { height: 400px; cursor: crosshair; }
+  @media (max-width: 900px) { .tank-wrap { min-height: 520px; } }
+  @media (max-width: 600px) { #hist { height: 340px; } }
+  .hist-card { margin-top: 16px; }
+
+  .limits { margin-top: 16px; }
+  .limits button {
+    width: 100%;
+    text-align: left;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 20px;
+    font: inherit;
+    font-weight: 600;
+    color: var(--ink);
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .limits button:hover { background: #fafbfd; }
+  .limits button:focus-visible { outline: 3px solid #9db8dd; outline-offset: 2px; }
+  .chev { transition: transform .2s; }
+  .limits button[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .limits button[aria-expanded="true"] { border-radius: 14px 14px 0 0; }
+  .limits-body {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-top: none;
+    border-radius: 0 0 14px 14px;
+    padding: 4px 20px 18px;
+    color: #3b485a;
+  }
+  .limits-body[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Simulador de Tanque con Agua</h1>
+  <p class="sub">Un tanque cilíndrico que se llena con un caudal de entrada y se vacía por una llave. Mové los deslizadores y observá cómo evoluciona la altura del agua.</p>
+
+  <div class="layout">
+    <div class="col">
+      <section class="card" aria-label="Variables">
+        <h2>Variables</h2>
+
+        <div class="control">
+          <div class="control-head">
+            <label for="qe">Caudal de entrada Qe [dm³/s]</label>
+            <span class="value" id="qeVal">20</span>
+          </div>
+          <input type="range" id="qe" min="0" max="100" step="0.5" value="20">
+          <p class="hint">0 a 100 dm³/s</p>
+        </div>
+
+        <div class="control">
+          <div class="control-head">
+            <label for="a">Área del tanque (cilíndrico) A [m²]</label>
+            <span class="value" id="aVal">10,5</span>
+          </div>
+          <input type="range" id="a" min="1" max="15" step="0.5" value="10.5">
+          <p class="hint">1 a 15 m²</p>
+        </div>
+
+        <div class="control">
+          <div class="control-head">
+            <label for="rs">Resistencia de la llave Rs [s/dm²]</label>
+            <span class="value" id="rsVal">1</span>
+          </div>
+          <input type="range" id="rs" min="0" max="5" step="0.1" value="1">
+          <p class="hint">0 a 5 s/dm² · con Rs = 0 la salida es libre y el tanque queda vacío</p>
+        </div>
+      </section>
+
+      <section class="card result" aria-label="Indicadores">
+        <div>
+          <h2>Altura del agua (h)</h2>
+          <div class="pct" id="hVal">0,000 <small>m</small></div>
+          <div class="badge" id="badge">—</div>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="k">Entrada Qe</div><div class="v" id="qeNow">0 dm³/s</div></div>
+          <div class="stat"><div class="k">Salida Qs = h/Rs</div><div class="v" id="qsNow">0 dm³/s</div></div>
+          <div class="stat"><div class="k">Tiempo simulado</div><div class="v" id="clock">0,0 s</div></div>
+        </div>
+        <div class="legend">
+          <span><span class="dot" style="background:var(--hi)"></span>Verde: &gt; 3 m</span>
+          <span><span class="dot" style="background:var(--mid)"></span>Amarillo: 1 a 3 m</span>
+          <span><span class="dot" style="background:var(--lo)"></span>Rojo: &lt; 1 m</span>
+        </div>
+        <div class="formula">d(A·h)/dt = Qe − h/Rs</div>
+        <div class="actions">
+          <button type="button" id="pauseBtn">Pausar</button>
+          <button type="button" id="resetBtn">Vaciar y reiniciar</button>
+          <label for="speed">Vel.:</label>
+          <select id="speed">
+            <option value="1">×1</option>
+            <option value="10">×10</option>
+            <option value="60">×60</option>
+            <option value="300" selected>×300</option>
+            <option value="1000">×1000</option>
+          </select>
+        </div>
+      </section>
+    </div>
+
+    <section class="card tank-card" aria-label="Esquema del tanque">
+      <h2>Esquema del tanque (parte vacío, h = 0)</h2>
+      <div class="tank-wrap">
+        <canvas id="tank" role="img" aria-label="Esquema realista de un tanque cilíndrico de acero con una cañería de entrada arriba, una cañería de salida con válvula abajo y el nivel de agua actual"></canvas>
+      </div>
+    </section>
+  </div>
+
+  <section class="card hist-card" aria-label="Gráfico histórico">
+    <h2>Evolución en el tiempo: Qe, Qs y h</h2>
+    <canvas id="hist" role="img" aria-label="Gráfico de líneas con la evolución del caudal de entrada, el caudal de salida y la altura del agua a lo largo del tiempo simulado"></canvas>
+    <p class="hint">Pasá el mouse sobre el gráfico para leer los valores en cada instante. Qe y Qs usan el eje izquierdo (dm³/s) y h el eje derecho (m). Como Qs = h/Rs es proporcional a h, las curvas de Qs y h pueden quedar superpuestas (Qs discontinua sobre h).</p>
+  </section>
+
+  <div class="limits">
+    <button id="limitsBtn" type="button" aria-expanded="false" aria-controls="limitsBody">
+      <span>Límites del Modelo</span><span class="chev" aria-hidden="true">▼</span>
+    </button>
+    <div class="limits-body" id="limitsBody" hidden>
+      <p>Este es un <strong>modelo simplificado</strong> de la dinámica de un tanque. Plantea un balance de volumen con una sola ecuación, d(A·h)/dt = Qe − h/Rs, y por eso <strong>no contempla todas las variables</strong> de un sistema real.</p>
+      <p>Unidades: Qe y Qs = h/Rs se muestran en dm³/s, y Rs en s/dm², pero la ecuación se resuelve en unidades del SI (A en m², h en m, caudales en m³/s, Rs en s/m²), con 1 m³ = 1000 dm³ y 1 m² = 100 dm². Con Qe de hasta 100 dm³/s (0,1 m³/s) y Rs de hasta 5 s/dm² (500 s/m²), la altura máxima posible es de 50 m.</p>
+      <p>Entre otras cosas, no considera: la altura máxima del tanque ni el desborde (la altura puede superar lo que un tanque real soportaría), la salida no lineal real de una llave (por ejemplo, el caudal proporcional a la raíz de la altura), la turbulencia, la temperatura o la densidad del agua, las pérdidas por fricción en las cañerías ni la dinámica de la llave y de la bomba. El área A se supone constante y la resistencia Rs, lineal.</p>
+      <p>Los dibujos son ilustrativos: la escala vertical del tanque se ajusta sola, en pasos, para que el nivel siempre se vea, y el ancho del tanque crece con el área solo a modo de referencia visual. El gráfico histórico muestra el tiempo simulado desde el último reinicio.</p>
+      <p>Las categorías de color usan los umbrales pedidos (verde &gt; 3 m, rojo &lt; 1 m); como el rango "1 a 2 m" dejaba sin cubrir el tramo de 2 a 3 m, el amarillo se aplica de 1 a 3 m.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var COLORS = {
+    hi:  { fill: "#7fcf9f", ink: "#1f8a4c", label: "Altura alta (verde)" },
+    mid: { fill: "#f6d46a", ink: "#b58500", label: "Altura media (amarillo)" },
+    lo:  { fill: "#ee8f87", ink: "#c23a32", label: "Altura baja (rojo)" }
+  };
+  var SERIES = { qe: "#2f6fb0", qs: "#d9822b", h: "#7b4fa8" };
+
+  var qeIn = document.getElementById("qe");
+  var aIn = document.getElementById("a");
+  var rsIn = document.getElementById("rs");
+  var qeVal = document.getElementById("qeVal");
+  var aVal = document.getElementById("aVal");
+  var rsVal = document.getElementById("rsVal");
+  var hValEl = document.getElementById("hVal");
+  var qeNow = document.getElementById("qeNow");
+  var qsNow = document.getElementById("qsNow");
+  var badge = document.getElementById("badge");
+  var clock = document.getElementById("clock");
+  var pauseBtn = document.getElementById("pauseBtn");
+  var resetBtn = document.getElementById("resetBtn");
+  var speedSel = document.getElementById("speed");
+  var tankCv = document.getElementById("tank");
+  var tctx = tankCv.getContext("2d");
+  var histCv = document.getElementById("hist");
+  var hctx = histCv.getContext("2d");
+  var root = document.documentElement;
+
+  var QeDm = 20;              // caudal de entrada elegido [dm³/s]
+  var Qe = 0.02;              // mismo caudal en m³/s (para la ecuación)
+  var A = 10.5;               // área [m²]
+  var RsDm = 1;               // resistencia elegida [s/dm²]
+  var Rs = 100;               // misma resistencia en s/m² (para la ecuación)
+  var h = 0;                  // altura del agua [m]
+  var simTime = 0;            // tiempo simulado [s]
+  var running = true;
+  var state = COLORS.lo;
+  var dashPhase = 0;
+
+  // Historial para el gráfico: [t, Qe(dm³/s), Qs(dm³/s), h(m)]
+  var hist = [];
+  var recInterval = 0, lastRec = -1;
+  var hoverX = null;
+
+  function fmt(n, d) {
+    return n.toLocaleString("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+  function fmtVar(v, maxD) {
+    return v.toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: maxD });
+  }
+
+  // Ecuación del modelo: d(A·h)/dt = Qe − h/Rs, es decir A·dh/dt = Qe − h/Rs.
+  // Se integra con Euler implícito (estable para cualquier paso):
+  //   A·(h_nuevo − h)/dt = Qe − h_nuevo/Rs
+  function paso(hActual, dt) {
+    if (Rs === 0) return 0; // límite: la salida h/Rs es infinita, el nivel no puede acumularse
+    return (A * hActual + dt * Qe) / (A + dt / Rs);
+  }
+
+  function avanzar(dtSim) {
+    var n = Math.max(1, Math.ceil(dtSim / 0.02));
+    n = Math.min(n, 3000);
+    var dt = dtSim / n;
+    for (var i = 0; i < n; i++) h = paso(h, dt);
+    simTime += dtSim;
+  }
+
+  // Caudal de salida Qs = h/Rs (m³/s), expresado en dm³/s
+  function qsDm() {
+    return Rs === 0 ? QeDm : 1000 * h / Rs;
+  }
+
+  function registrar() {
+    if (hist.length === 0 || simTime - lastRec >= recInterval) {
+      hist.push([simTime, QeDm, qsDm(), h]);
+      lastRec = simTime;
+      if (hist.length > 3000) {
+        hist = hist.filter(function (_, i) { return i % 2 === 0; });
+        recInterval = (hist[hist.length - 1][0] - hist[0][0]) / (hist.length - 1);
+      }
+    }
+  }
+
+  function categoria(hm) {
+    if (hm > 3) return COLORS.hi;
+    if (hm >= 1) return COLORS.mid;
+    return COLORS.lo;
+  }
+
+  function leerControles() {
+    QeDm = Number(qeIn.value);
+    Qe = QeDm / 1000;
+    A = Number(aIn.value);
+    RsDm = Number(rsIn.value);
+    Rs = RsDm * 100;
+    qeVal.textContent = fmt(QeDm, 1);
+    aVal.textContent = fmt(A, 1);
+    rsVal.textContent = fmt(RsDm, 1);
+    if (Rs === 0) h = 0;
+  }
+
+  // Escala "linda" (1, 2, 4, 5, 8, 10 × 10^k) que permite 4 divisiones exactas
+  function nice(v, minV) {
+    var base = [1, 2, 4, 5, 8, 10];
+    var target = Math.max(v, minV);
+    var exp = Math.floor(Math.log(target) / Math.LN10);
+    for (var e = exp; e <= exp + 1; e++) {
+      for (var i = 0; i < base.length; i++) {
+        var c = base[i] * Math.pow(10, e);
+        if (c >= target * 0.9999999) return c;
+      }
+    }
+    return target;
+  }
+
+  function actualizarTexto() {
+    state = categoria(h);
+    root.style.setProperty("--state", state.fill);
+    root.style.setProperty("--state-ink", state.ink);
+    hValEl.innerHTML = fmt(h, 3) + " <small>m</small>";
+    badge.textContent = state.label;
+    qeNow.textContent = fmt(QeDm, 1) + " dm³/s";
+    qsNow.textContent = fmt(qsDm(), 2) + " dm³/s";
+    clock.textContent = fmt(simTime, simTime < 1000 ? 1 : 0) + " s";
+  }
+
+  function prepararCanvas(cv, c) {
+    var dpr = window.devicePixelRatio || 1;
+    var W = cv.clientWidth, H = cv.clientHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+      cv.width = Math.round(W * dpr);
+      cv.height = Math.round(H * dpr);
+    }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, W, H);
+    c.setLineDash([]);
+    c.lineDashOffset = 0;
+    c.globalAlpha = 1;
+    return { W: W, H: H };
+  }
+
+  function grad(c, x0, y0, x1, y1, stops) {
+    var g = c.createLinearGradient(x0, y0, x1, y1);
+    stops.forEach(function (s) { g.addColorStop(s[0], s[1]); });
+    return g;
+  }
+
+  var STEEL_H = [[0, "#7d8896"], [0.12, "#d8dfe7"], [0.3, "#f6f8fb"], [0.6, "#c4ccd6"], [0.92, "#8a95a3"], [1, "#6a7585"]];
+  var STEEL_V = [[0, "#8b96a4"], [0.2, "#f3f6f9"], [0.45, "#cdd5de"], [1, "#6f7b8a"]];
+
+  function rr(c, x, y, w, hh, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + hh, r);
+    c.arcTo(x + w, y + hh, x, y + hh, r);
+    c.arcTo(x, y + hh, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function tuboH(c, x0, x1, yc, th) {
+    c.fillStyle = grad(c, 0, yc - th / 2, 0, yc + th / 2, STEEL_V);
+    c.fillRect(x0, yc - th / 2, x1 - x0, th);
+  }
+  function tuboV(c, xc, y0, y1, th) {
+    c.fillStyle = grad(c, xc - th / 2, 0, xc + th / 2, 0, STEEL_H);
+    c.fillRect(xc - th / 2, y0, th, y1 - y0);
+  }
+  function codo(c, x, y, th) {
+    var g = c.createRadialGradient(x - th * 0.15, y - th * 0.15, 1, x, y, th * 0.75);
+    g.addColorStop(0, "#f4f7fa"); g.addColorStop(0.6, "#b9c3cf"); g.addColorStop(1, "#6f7b8a");
+    c.fillStyle = g;
+    c.beginPath(); c.arc(x, y, th / 2, 0, Math.PI * 2); c.fill();
+  }
+  function bridaV(c, xc, y, th) { // brida sobre tubería horizontal
+    var w = 9, hh = th + 12;
+    c.fillStyle = grad(c, xc - w / 2, 0, xc + w / 2, 0, STEEL_H);
+    c.fillRect(xc - w / 2, y - hh / 2, w, hh);
+    c.fillStyle = "#4b5565";
+    c.fillRect(xc - 1, y - hh / 2 + 2, 2, 2); c.fillRect(xc - 1, y + hh / 2 - 4, 2, 2);
+  }
+  function bridaH(c, xc, y, th) { // brida sobre tubería vertical
+    var hh = 9, w = th + 12;
+    c.fillStyle = grad(c, 0, y - hh / 2, 0, y + hh / 2, STEEL_V);
+    c.fillRect(xc - w / 2, y - hh / 2, w, hh);
+    c.fillStyle = "#4b5565";
+    c.fillRect(xc - w / 2 + 2, y - 1, 2, 2); c.fillRect(xc + w / 2 - 4, y - 1, 2, 2);
+  }
+
+  function chorro(c, x, y0, y1, w) {
+    if (y1 <= y0) return;
+    c.strokeStyle = "rgba(110,165,220,0.55)";
+    c.lineWidth = w;
+    c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke();
+    c.strokeStyle = "rgba(255,255,255,0.85)";
+    c.lineWidth = Math.max(1.5, w * 0.3);
+    c.setLineDash([9, 11]);
+    c.lineDashOffset = -dashPhase * 2;
+    c.beginPath(); c.moveTo(x - w * 0.18, y0); c.lineTo(x - w * 0.18, y1); c.stroke();
+    c.setLineDash([]);
+    c.lineDashOffset = 0;
+  }
+  function ondas(c, x, y, rx, ry, alpha) {
+    for (var i = 0; i < 2; i++) {
+      var ph = ((dashPhase * 0.025) + i * 0.5) % 1;
+      c.strokeStyle = "rgba(255,255,255," + (alpha * (1 - ph)).toFixed(3) + ")";
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.ellipse(x, y, rx * (0.25 + ph), ry * (0.25 + ph), 0, 0, Math.PI * 2);
+      c.stroke();
+    }
+  }
+
+  function dibujarTanque() {
+    var d = prepararCanvas(tankCv, tctx);
+    var c = tctx, W = d.W, H = d.H;
+
+    var scaleMax = nice(h * 1.1, 0.1);
+
+    // ---- geometría ----
+    var left = 62;
+    var floorY = H - 34;
+    var tankBottom = H - 150;
+    var tankTop = 128;
+    var tankH = tankBottom - tankTop;
+    var wMin = Math.min(110, W * 0.2), wMax = Math.min(280, W * 0.38);
+    var f = (Math.sqrt(A) - 1) / (Math.sqrt(15) - 1);
+    var tankW = wMin + (wMax - wMin) * f;
+    var outLen = Math.min(140, W * 0.24);
+    var cx = Math.max(left + 70 + tankW / 2, W * 0.42);
+    cx = Math.min(cx, W - outLen - 24 - tankW / 2);
+    var tx0 = cx - tankW / 2, tx1 = cx + tankW / 2;
+    var rx = tankW / 2;
+    var ry = Math.max(10, Math.min(24, tankW * 0.1));
+
+    function yOf(v) { return tankBottom - Math.min(v, scaleMax) / scaleMax * tankH; }
+    var yW = yOf(h);
+
+    c.font = "13px 'Segoe UI', system-ui, sans-serif";
+    c.textBaseline = "middle";
+
+    // ---- fondo: piso ----
+    c.fillStyle = grad(c, 0, floorY, 0, H, [[0, "#d5dce5"], [1, "#e6ebf1"]]);
+    c.fillRect(0, floorY, W, H - floorY);
+    c.fillStyle = "#b7c1cd";
+    c.fillRect(0, floorY, W, 3);
+
+    // ---- escala y umbrales ----
+    c.lineWidth = 1;
+    for (var k = 0; k <= 4; k++) {
+      var v = scaleMax * k / 4, y = yOf(v);
+      c.strokeStyle = "#e1e7ef";
+      c.beginPath(); c.moveTo(left, y); c.lineTo(W - 10, y); c.stroke();
+      c.fillStyle = "#64748b";
+      c.textAlign = "right";
+      c.fillText(fmtVar(v, 4) + " m", left - 8, y);
+    }
+    [[1, COLORS.lo.ink], [3, COLORS.hi.ink]].forEach(function (u) {
+      if (u[0] > scaleMax) return;
+      c.strokeStyle = u[1];
+      c.globalAlpha = 0.55;
+      c.setLineDash([5, 4]);
+      c.beginPath(); c.moveTo(left, yOf(u[0])); c.lineTo(W - 10, yOf(u[0])); c.stroke();
+      c.setLineDash([]);
+      c.globalAlpha = 1;
+    });
+
+    // ---- patas ----
+    var legW = Math.max(12, tankW * 0.07);
+    [tx0 + tankW * 0.12, tx1 - tankW * 0.12 - legW].forEach(function (lx) {
+      c.fillStyle = grad(c, lx, 0, lx + legW, 0, STEEL_H);
+      c.fillRect(lx, tankBottom + ry * 0.6, legW, floorY - tankBottom - ry * 0.6);
+      c.fillStyle = "#5d6877";
+      c.fillRect(lx - 6, floorY - 6, legW + 12, 7);
+    });
+    // travesaño entre patas
+    c.fillStyle = grad(c, 0, 0, 0, 10, [[0, "#cfd6df"], [1, "#7d8896"]]);
+    c.fillRect(tx0 + tankW * 0.12 + legW, floorY - 62, tankW * (1 - 0.24) - 2 * legW, 7);
+
+    // ---- cuerpo del tanque (interior) ----
+    c.beginPath();
+    c.moveTo(tx0, tankTop);
+    c.lineTo(tx0, tankBottom);
+    c.ellipse(cx, tankBottom, rx, ry, 0, Math.PI, 0, true);
+    c.lineTo(tx1, tankTop);
+    c.closePath();
+    c.fillStyle = grad(c, tx0, 0, tx1, 0, [[0, "#d7e0ea"], [0.5, "#eef3f8"], [1, "#d1dae5"]]);
+    c.fill();
+    // fondo interior (borde trasero de la boca)
+    c.beginPath(); c.ellipse(cx, tankTop, rx, ry, 0, 0, Math.PI * 2);
+    c.fillStyle = "#c3cfdc"; c.fill();
+
+    // ---- agua ----
+    if (h > 0) {
+      c.beginPath();
+      c.moveTo(tx0, yW);
+      c.lineTo(tx0, tankBottom);
+      c.ellipse(cx, tankBottom, rx, ry, 0, Math.PI, 0, true);
+      c.lineTo(tx1, yW);
+      c.closePath();
+      c.fillStyle = grad(c, 0, yW, 0, tankBottom + ry, [[0, "#8fc4ee"], [1, "#2f78b9"]]);
+      c.fill();
+    }
+    // superficie
+    var wave = Math.sin(dashPhase * 0.12) * 1.2;
+    c.beginPath(); c.ellipse(cx, yW, rx - 1, ry * 0.97 + wave * 0.3, 0, 0, Math.PI * 2);
+    c.fillStyle = h > 0 ? "#b9dcf5" : "rgba(0,0,0,0)";
+    if (h > 0) {
+      c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.7)"; c.lineWidth = 1.5; c.stroke();
+    }
+
+    // ---- entrada: tubería y chorro ----
+    var th = 16;
+    var pipeY = 46;
+    var pipeX = cx - tankW * 0.2;
+    var nozzleY = tankTop - 4;
+    if (QeDm > 0) {
+      var inW = 3 + 11 * Math.min(1, QeDm / 100);
+      chorro(c, pipeX, nozzleY + 6, yW, inW);
+      if (h > 0) ondas(c, pipeX, yW, 26, ry * 0.7, 0.7);
+    }
+
+    // ---- brillo (vidrio) y marco metálico del tanque ----
+    c.fillStyle = grad(c, tx0 + 12, 0, tx0 + 38, 0, [[0, "rgba(255,255,255,0)"], [0.4, "rgba(255,255,255,0.45)"], [1, "rgba(255,255,255,0)"]]);
+    c.fillRect(tx0 + 12, tankTop, 26, tankH);
+
+    var band = 9;
+    c.fillStyle = grad(c, tx0 - 4, 0, tx0 + band, 0, STEEL_H);
+    c.fillRect(tx0 - 4, tankTop, band, tankH);
+    c.fillStyle = grad(c, tx1 - band + 4, 0, tx1 + 4, 0, STEEL_H);
+    c.fillRect(tx1 - band + 4, tankTop, band, tankH);
+
+    // arco inferior (frente)
+    c.beginPath(); c.ellipse(cx, tankBottom, rx, ry, 0, 0, Math.PI, false);
+    c.strokeStyle = "#7d8896"; c.lineWidth = 5; c.stroke();
+    // aros
+    [0.34, 0.68].forEach(function (fr) {
+      var yy = tankTop + tankH * fr;
+      c.beginPath(); c.ellipse(cx, yy, rx, ry, 0, 0.04, Math.PI - 0.04, false);
+      c.strokeStyle = "rgba(125,136,150,0.75)"; c.lineWidth = 3; c.stroke();
+      c.beginPath(); c.ellipse(cx, yy - 1.5, rx, ry, 0, 0.1, Math.PI - 0.1, false);
+      c.strokeStyle = "rgba(255,255,255,0.6)"; c.lineWidth = 1; c.stroke();
+    });
+    // borde superior
+    c.beginPath(); c.ellipse(cx, tankTop, rx + 2, ry + 1, 0, 0, Math.PI * 2);
+    c.strokeStyle = "#7d8896"; c.lineWidth = 5; c.stroke();
+    c.beginPath(); c.ellipse(cx, tankTop - 1, rx, ry - 1, 0, Math.PI * 1.05, Math.PI * 1.95, false);
+    c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = 1.5; c.stroke();
+
+    // marcas de regla sobre el costado izquierdo
+    c.strokeStyle = "#3b485a"; c.lineWidth = 1.5;
+    for (var m = 0; m <= 4; m++) {
+      var ym = yOf(scaleMax * m / 4);
+      c.beginPath(); c.moveTo(tx0 - 4, ym); c.lineTo(tx0 - 16, ym); c.stroke();
+    }
+
+    // ---- tubería de entrada (por delante del tanque) ----
+    tuboH(c, left + 10, pipeX, pipeY, th);
+    tuboV(c, pipeX, pipeY, nozzleY, th);
+    codo(c, pipeX, pipeY, th);
+    bridaV(c, left + 40, pipeY, th);
+    bridaV(c, pipeX - 46 > left + 60 ? pipeX - 46 : left + 70, pipeY, th);
+    bridaH(c, pipeX, nozzleY - 8, th);
+    // boquilla
+    c.fillStyle = grad(c, pipeX - th / 2 - 2, 0, pipeX + th / 2 + 2, 0, STEEL_H);
+    rr(c, pipeX - th / 2 - 2, nozzleY - 2, th + 4, 8, 2); c.fill();
+
+    c.fillStyle = "#475569";
+    c.textAlign = "left";
+    c.font = "bold 14px 'Segoe UI', system-ui, sans-serif";
+    c.fillText("Entrada  Qe = " + fmt(QeDm, 1) + " dm³/s", left + 10, pipeY - 24);
+
+    // ---- salida: tubería, válvula, codo y recipiente ----
+    var outY = tankBottom - 6;
+    var outEnd = tx1 + outLen;
+    var pipeEndY = floorY - 56;
+    // brida de conexión al tanque
+    tuboH(c, tx1 - 2, outEnd, outY, th);
+    bridaV(c, tx1 + 8, outY, th);
+    tuboV(c, outEnd, outY, pipeEndY, th);
+    codo(c, outEnd, outY, th);
+    bridaH(c, outEnd, pipeEndY - 6, th);
+    // válvula
+    var vx = tx1 + outLen * 0.5;
+    c.fillStyle = grad(c, 0, outY - 18, 0, outY + 18, [[0, "#e7c77a"], [0.5, "#b98d2f"], [1, "#7a5a16"]]);
+    rr(c, vx - 20, outY - 15, 40, 30, 6); c.fill();
+    c.fillStyle = grad(c, vx - 8, 0, vx + 8, 0, [[0, "#9a7421"], [0.4, "#e1be6a"], [1, "#74551a"]]);
+    c.fillRect(vx - 8, outY - 31, 16, 18);
+    c.strokeStyle = "#555e6b"; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(vx, outY - 31); c.lineTo(vx, outY - 40); c.stroke();
+    // volante
+    c.fillStyle = grad(c, vx - 22, 0, vx + 22, 0, [[0, "#9e2f27"], [0.4, "#e0574d"], [1, "#8b2720"]]);
+    c.beginPath(); c.ellipse(vx, outY - 42, 22, 6, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "rgba(255,255,255,0.4)"; c.lineWidth = 1;
+    c.beginPath(); c.ellipse(vx, outY - 43, 17, 3.5, 0, Math.PI, 0); c.stroke();
+
+    // recipiente colector en el piso
+    var trW = 110, trX = outEnd - trW / 2, trY = floorY - 22;
+    c.fillStyle = grad(c, trX, 0, trX + trW, 0, STEEL_H);
+    c.beginPath();
+    c.moveTo(trX - 6, trY - 4); c.lineTo(trX + trW + 6, trY - 4);
+    c.lineTo(trX + trW - 4, floorY); c.lineTo(trX + 4, floorY); c.closePath(); c.fill();
+    c.fillStyle = "#8fc4ee";
+    c.fillRect(trX + 8, trY + 3, trW - 16, 8);
+
+    // chorro de salida
+    var qs = qsDm();
+    var showOut = Rs === 0 ? QeDm > 0 : qs > 0.0005;
+    if (showOut) {
+      var outRef = Rs === 0 ? QeDm : qs;
+      var outW = 3 + 11 * Math.min(1, outRef / 100);
+      chorro(c, outEnd, pipeEndY + 4, trY + 5, outW);
+      ondas(c, outEnd, trY + 5, 24, 4, 0.8);
+    }
+
+    // etiquetas de salida
+    c.fillStyle = "#475569";
+    c.textAlign = "center";
+    c.font = "13px 'Segoe UI', system-ui, sans-serif";
+    c.fillText("Llave Rs = " + fmt(RsDm, 1) + " s/dm²", vx, outY + 34);
+    c.textAlign = "right";
+    c.font = "bold 14px 'Segoe UI', system-ui, sans-serif";
+    var outTxt = Rs === 0 ? "Salida libre (Rs = 0): el tanque no acumula agua" : "Salida  Qs = h/Rs = " + fmt(qs, 2) + " dm³/s";
+    c.fillText(outTxt, W - 12, H - 12 - 0);
+
+    // etiqueta de área
+    c.fillStyle = "#64748b";
+    c.textAlign = "center";
+    c.font = "13px 'Segoe UI', system-ui, sans-serif";
+    c.font = (W < 500 ? "12px" : "13px") + " 'Segoe UI', system-ui, sans-serif";
+    c.fillText("A = " + fmt(A, 1) + " m²", cx, floorY - 38);
+
+    // ---- indicador h (cambia de color): flecha y etiqueta ----
+    if (h > 0) {
+      var ax = tx0 - 28;
+      c.strokeStyle = state.ink; c.lineWidth = 2.5;
+      c.beginPath(); c.moveTo(ax, tankBottom); c.lineTo(ax, yW); c.stroke();
+      c.beginPath(); c.moveTo(ax - 5, yW + 7); c.lineTo(ax, yW); c.lineTo(ax + 5, yW + 7); c.stroke();
+      c.beginPath(); c.moveTo(ax - 5, tankBottom); c.lineTo(ax + 5, tankBottom); c.stroke();
+
+      var label = "h = " + fmt(h, 3) + " m";
+      c.font = (W < 500 ? "bold 13px" : "bold 15px") + " 'Segoe UI', system-ui, sans-serif";
+      var tw = c.measureText(label).width + 20;
+      var py = Math.min(yW, tankBottom - 82);
+      var px0 = Math.min(tx1 + 14, W - tw - 4);
+      // línea guía
+      c.strokeStyle = state.ink; c.lineWidth = 1.5; c.setLineDash([4, 3]);
+      c.beginPath(); c.moveTo(tx1 + 4, yW); c.lineTo(px0, py); c.stroke(); c.setLineDash([]);
+      rr(c, px0, py - 14, tw, 28, 8);
+      c.fillStyle = "#ffffff"; c.fill();
+      c.strokeStyle = state.ink; c.lineWidth = 2.5; c.stroke();
+      c.fillStyle = state.ink;
+      c.textAlign = "left";
+      c.fillText(label, px0 + 10, py + 1);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Gráfico histórico
+  // ------------------------------------------------------------------
+  function dibujarHistorial() {
+    var d = prepararCanvas(histCv, hctx);
+    var c = hctx, W = d.W, H = d.H;
+    var padL = 62, padR = 62, padT = 48, padB = 54;
+    var pw = W - padL - padR, ph = H - padT - padB;
+
+    var tMax = 0, qMax = 0, hMax = 0;
+    for (var i = 0; i < hist.length; i++) {
+      var r = hist[i];
+      if (r[0] > tMax) tMax = r[0];
+      if (r[1] > qMax) qMax = r[1];
+      if (r[2] > qMax) qMax = r[2];
+      if (r[3] > hMax) hMax = r[3];
+    }
+    var tAxis = nice(tMax, 10);
+    var qAxis = nice(qMax * 1.1, 1);
+    var hAxis = nice(hMax * 1.1, 0.1);
+
+    var tDiv = 1, tUnit = "s";
+    if (tAxis >= 43200) { tDiv = 3600; tUnit = "h"; }
+    else if (tAxis >= 1200) { tDiv = 60; tUnit = "min"; }
+
+    function X(t) { return padL + t / tAxis * pw; }
+    function YQ(v) { return padT + (1 - v / qAxis) * ph; }
+    function YH(v) { return padT + (1 - v / hAxis) * ph; }
+
+    c.font = "13px 'Segoe UI', system-ui, sans-serif";
+    c.textBaseline = "middle";
+
+    // cuadrícula y ejes
+    c.lineWidth = 1;
+    for (var k = 0; k <= 4; k++) {
+      var y = padT + ph * (1 - k / 4);
+      c.strokeStyle = "#e6ebf2";
+      c.beginPath(); c.moveTo(padL, y); c.lineTo(padL + pw, y); c.stroke();
+      c.textAlign = "right";
+      c.fillStyle = SERIES.qe;
+      c.fillText(fmtVar(qAxis * k / 4, 2), padL - 8, y);
+      c.textAlign = "left";
+      c.fillStyle = SERIES.h;
+      c.fillText(fmtVar(hAxis * k / 4, 4), padL + pw + 8, y);
+      var x = padL + pw * k / 4;
+      c.strokeStyle = "#eef2f7";
+      c.beginPath(); c.moveTo(x, padT); c.lineTo(x, padT + ph); c.stroke();
+      c.textAlign = "center";
+      c.fillStyle = "#64748b";
+      c.fillText(fmtVar(tAxis * k / 4 / tDiv, 2), x, padT + ph + 16);
+    }
+    c.strokeStyle = "#94a3b8";
+    c.beginPath(); c.moveTo(padL, padT); c.lineTo(padL, padT + ph); c.lineTo(padL + pw, padT + ph); c.lineTo(padL + pw, padT); c.stroke();
+    c.fillStyle = "#475569"; c.textAlign = "center";
+    c.fillText("Tiempo simulado (" + tUnit + ")", padL + pw / 2, H - 12);
+
+    // títulos de eje
+    c.save();
+    c.translate(14, padT + ph / 2); c.rotate(-Math.PI / 2);
+    c.fillStyle = SERIES.qe; c.textAlign = "center";
+    c.fillText("Caudal [dm³/s]", 0, 0);
+    c.restore();
+    c.save();
+    c.translate(W - 12, padT + ph / 2); c.rotate(Math.PI / 2);
+    c.fillStyle = SERIES.h; c.textAlign = "center";
+    c.fillText("Altura h [m]", 0, 0);
+    c.restore();
+
+    // series
+    function serie(idx, yfn, color, dash, lw) {
+      if (hist.length < 2) return;
+      c.save();
+      c.beginPath();
+      c.rect(padL, padT - 2, pw, ph + 4);
+      c.clip();
+      c.strokeStyle = color; c.lineWidth = lw; c.lineJoin = "round";
+      c.setLineDash(dash);
+      c.beginPath();
+      for (var j = 0; j < hist.length; j++) {
+        var px = X(hist[j][0]), py = yfn(hist[j][idx]);
+        if (j === 0) c.moveTo(px, py); else c.lineTo(px, py);
+      }
+      c.stroke();
+      c.restore();
+    }
+    serie(3, YH, SERIES.h, [], 6);
+    serie(1, YQ, SERIES.qe, [], 3);
+    serie(2, YQ, SERIES.qs, [9, 7], 3);
+
+    // leyenda
+    var corta = W < 620;
+    var items = [
+      [SERIES.qe, [], corta ? "Qe" : "Qe  entrada [dm³/s]"],
+      [SERIES.qs, [9, 6], corta ? "Qs" : "Qs  salida [dm³/s]"],
+      [SERIES.h, [], corta ? "h" : "h  altura [m]"]
+    ];
+    var lx = padL;
+    c.textAlign = "left";
+    c.font = "13px 'Segoe UI', system-ui, sans-serif";
+    items.forEach(function (it) {
+      c.strokeStyle = it[0]; c.lineWidth = 3; c.setLineDash(it[1]);
+      c.beginPath(); c.moveTo(lx, 20); c.lineTo(lx + 30, 20); c.stroke();
+      c.setLineDash([]);
+      c.fillStyle = "#334155";
+      c.fillText(it[2], lx + 36, 20);
+      lx += 36 + c.measureText(it[2]).width + 22;
+    });
+
+    // cursor
+    if (hoverX !== null && hist.length > 0 && hoverX >= padL && hoverX <= padL + pw) {
+      var tt = (hoverX - padL) / pw * tAxis;
+      var lo = 0, hi = hist.length - 1;
+      while (lo < hi) {
+        var mid = (lo + hi) >> 1;
+        if (hist[mid][0] < tt) lo = mid + 1; else hi = mid;
+      }
+      if (lo > 0 && Math.abs(hist[lo - 1][0] - tt) < Math.abs(hist[lo][0] - tt)) lo--;
+      var s = hist[lo];
+      var sx = X(s[0]);
+      c.strokeStyle = "#64748b"; c.lineWidth = 1; c.setLineDash([4, 3]);
+      c.beginPath(); c.moveTo(sx, padT); c.lineTo(sx, padT + ph); c.stroke(); c.setLineDash([]);
+      [[SERIES.qe, YQ(s[1])], [SERIES.qs, YQ(s[2])], [SERIES.h, YH(s[3])]].forEach(function (p) {
+        c.fillStyle = "#fff"; c.strokeStyle = p[0]; c.lineWidth = 2.5;
+        c.beginPath(); c.arc(sx, p[1], 5, 0, Math.PI * 2); c.fill(); c.stroke();
+      });
+      var lines = [
+        "t = " + fmt(s[0], 1) + " s",
+        "Qe = " + fmt(s[1], 2) + " dm³/s",
+        "Qs = " + fmt(s[2], 2) + " dm³/s",
+        "h = " + fmt(s[3], 3) + " m"
+      ];
+      c.font = "13px 'Segoe UI', system-ui, sans-serif";
+      var bw = 0;
+      lines.forEach(function (t) { bw = Math.max(bw, c.measureText(t).width); });
+      bw += 20;
+      var bh = lines.length * 20 + 10;
+      var bx = sx + 12; if (bx + bw > padL + pw) bx = sx - 12 - bw;
+      var by = padT + 8;
+      rr(c, bx, by, bw, bh, 8);
+      c.fillStyle = "rgba(255,255,255,0.96)"; c.fill();
+      c.strokeStyle = "#cbd5e1"; c.lineWidth = 1; c.stroke();
+      c.textAlign = "left";
+      var cols = ["#334155", SERIES.qe, SERIES.qs, SERIES.h];
+      lines.forEach(function (t, n) {
+        c.fillStyle = cols[n];
+        c.fillText(t, bx + 10, by + 16 + n * 20);
+      });
+    }
+  }
+
+  var last = null;
+  function frame(now) {
+    if (last === null) last = now;
+    var dtReal = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (running) {
+      avanzar(dtReal * Number(speedSel.value));
+      dashPhase += 40 * dtReal;
+      registrar();
+    }
+    actualizarTexto();
+    dibujarTanque();
+    dibujarHistorial();
+    requestAnimationFrame(frame);
+  }
+
+  [qeIn, aIn, rsIn].forEach(function (el) { el.addEventListener("input", leerControles); });
+
+  pauseBtn.addEventListener("click", function () {
+    running = !running;
+    pauseBtn.textContent = running ? "Pausar" : "Reanudar";
+  });
+  resetBtn.addEventListener("click", function () {
+    h = 0; simTime = 0;
+    hist = []; recInterval = 0; lastRec = -1;
+    registrar();
+  });
+
+  histCv.addEventListener("mousemove", function (e) {
+    var r = histCv.getBoundingClientRect();
+    hoverX = e.clientX - r.left;
+  });
+  histCv.addEventListener("mouseleave", function () { hoverX = null; });
+  histCv.addEventListener("touchmove", function (e) {
+    var r = histCv.getBoundingClientRect();
+    hoverX = e.touches[0].clientX - r.left;
+  }, { passive: true });
+  histCv.addEventListener("touchend", function () { hoverX = null; });
+
+  var btn = document.getElementById("limitsBtn");
+  var body = document.getElementById("limitsBody");
+  btn.addEventListener("click", function () {
+    var open = btn.getAttribute("aria-expanded") === "true";
+    btn.setAttribute("aria-expanded", String(!open));
+    body.hidden = open;
+  });
+
+  leerControles();
+  registrar();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
